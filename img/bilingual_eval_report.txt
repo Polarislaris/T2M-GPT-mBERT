@@ -1,0 +1,12 @@
+eval_root: output_eval_bilingual
+all_csv_count: 12
+summary_csv_count: 2
+valid_run_count: 2
+
+summary_csv_files:
+- output_eval_bilingual/HML3D_TEST100_EN_ZH_20260419_124233/evaluation_summary.csv
+- output_eval_bilingual/HML3D_TEST100_EN_ZH_LAST2_20260419_144426/evaluation_summary.csv
+
+valid_runs:
+- HML3D_TEST100_EN_ZH_20260419_124233 | regime=projection-only | pairs_success=54 | delta_zh_cos=0.041774 | delta_zh_mse_improve=0.039228
+- HML3D_TEST100_EN_ZH_LAST2_20260419_144426 | regime=mBERT+projection | pairs_success=54 | delta_zh_cos=0.062936 | delta_zh_mse_improve=0.110805

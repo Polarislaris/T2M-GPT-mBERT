@@ -56,12 +56,12 @@ def plot_3d_motion(args, figsize=(10, 10), fps=120, radius=4):
         if title is not None :
             wraped_title = '\n'.join(wrap(title, 40))
             fig.suptitle(wraped_title, fontsize=16)
-        ax = p3.Axes3D(fig)
+        ax = fig.add_subplot(111, projection='3d')
         
         init()
-        
-        ax.lines = []
-        ax.collections = []
+
+        # Newer Matplotlib versions make these attributes read-only.
+        # This axes is freshly created for each frame, so no manual clearing is needed.
         ax.view_init(elev=110, azim=-90)
         ax.dist = 7.5
         #         ax =
@@ -96,6 +96,7 @@ def plot_3d_motion(args, figsize=(10, 10), fps=120, radius=4):
             
         else : 
             io_buf = io.BytesIO()
+            fig.canvas.draw()
             fig.savefig(io_buf, format='raw', dpi=96)
             io_buf.seek(0)
             # print(fig.bbox.bounds)

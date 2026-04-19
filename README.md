@@ -1,329 +1,112 @@
-# (CVPR 2023) T2M-GPT
-Pytorch implementation of paper "T2M-GPT: Generating Human Motion from Textual Descriptions with Discrete Representations"
+# Bilingual Text-to-Motion Extension on T2M-GPT
 
+This repository extends T2M-GPT to support effective Chinese text input and bilingual (EN/ZH) evaluation with two mBERT-based variants:
 
-[[Project Page]](https://mael-zys.github.io/T2M-GPT/) [[Paper]](https://arxiv.org/abs/2301.06052) [[Notebook Demo]](https://colab.research.google.com/drive/1Vy69w2q2d-Hg19F-KibqG0FRdpSj3L4O?usp=sharing) [[HuggingFace]](https://huggingface.co/vumichien/T2M-GPT) [[Space Demo]](https://huggingface.co/spaces/vumichien/generate_human_motion) [[T2M-GPT+]](https://github.com/Mael-zys/T2M-GPT-plus)
+- projection-only: frozen mBERT + trainable 768->512 projection.
+- mBERT+projection: trainable mBERT last two encoder layers + trainable projection.
 
+## 1. What Was Improved and How Chinese Input Works
 
-<p align="center">
-<img src="img/Teaser.png" width="600px" alt="teaser">
-</p>
+### Core Improvements on T2M-GPT
 
-If our project is helpful for your research, please consider citing :
-``` 
-@inproceedings{zhang2023generating,
-  title={T2M-GPT: Generating Human Motion from Textual Descriptions with Discrete Representations},
-  author={Zhang, Jianrong and Zhang, Yangsong and Cun, Xiaodong and Huang, Shaoli and Zhang, Yong and Zhao, Hongwei and Lu, Hongtao and Shen, Xi},
-  booktitle={Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)},
-  year={2023},
-}
-```
+1. Added an mBERT text encoder path in parallel with the original CLIP text encoder.
+2. Added projection-only training to align mBERT text features into CLIP's 512-D conditioning space.
+3. Added joint fine-tuning mode to train mBERT encoder layers 10 and 11 together with the projection layer.
+4. Added bilingual evaluation pipeline on HumanML3D test split with fixed sampled prompts and automatic EN->ZH translation.
+5. Added automatic checkpoint resolution to prioritize the latest joint checkpoint (`HML3D_mBERT_last2_proj`) and fallback to projection-only checkpoints.
 
+### Effective Chinese Input Path
 
-## Table of Content
-* [1. Visual Results](#1-visual-results)
-* [2. Installation](#2-installation)
-* [3. Quick Start](#3-quick-start)
-* [4. Train](#4-train)
-* [5. Evaluation](#5-evaluation)
-* [6. SMPL Mesh Rendering](#6-smpl-mesh-rendering)
-* [7. Acknowledgement](#7-acknowledgement)
-* [8. ChangLog](#8-changlog)
+Chinese text is processed through the following path:
 
+1. Chinese sentence -> mBERT tokenizer/encoder.
+2. mBERT hidden feature (768-D) -> learned projection (512-D).
+3. 512-D conditioning feature -> T2M-GPT transformer + VQ decoder.
+4. Output motion -> `.npy` and `.gif` visualization.
 
+This design keeps T2M-GPT's generation backbone unchanged while adapting multilingual semantics through mBERT and the projection bridge.
 
+## 2. Results with Figures and CSV Tables
 
-## 1. Visual Results (More results can be found in our [project page](https://mael-zys.github.io/T2M-GPT/))
+### Figures (generated from `output_eval_bilingual/*.csv`)
 
-<!-- ![visualization](img/ALLvis_new.png) -->
+![Overall Delta by Run](img/bilingual_overall_delta_by_run.png)
 
-<p align="center">
-<table>
-  <tr>
-    <th colspan="5">Text: a man steps forward and does a handstand.</th>
-  </tr>
-  <tr>
-    <th>GT</th>
-    <th><u><a href="https://ericguo5513.github.io/text-to-motion/"><nobr>T2M</nobr> </a></u></th>
-    <th><u><a href="https://guytevet.github.io/mdm-page/"><nobr>MDM</nobr> </a></u></th>
-    <th><u><a href="https://mingyuan-zhang.github.io/projects/MotionDiffuse.html"><nobr>MotionDiffuse</nobr> </a></u></th>
-    <th>Ours</th>
-  </tr>
-  
-  <tr>
-    <td><img src="img/002103_gt_16.gif" width="140px" alt="gif"></td>
-    <td><img src="img/002103_pred_t2m_16.gif" width="140px" alt="gif"></td>
-    <td><img src="img/002103_pred_mdm_16.gif" width="140px" alt="gif"></td>
-    <td><img src="img/002103_pred_MotionDiffuse_16.gif" width="140px" alt="gif"></td>
-    <td><img src="img/002103_pred_16.gif" width="140px" alt="gif"></td>
-  </tr>
+![English Delta by Regime](img/bilingual_en_delta_by_regime.png)
 
-  <tr>
-    <th colspan="5">Text: A man rises from the ground, walks in a circle and sits back down on the ground.</th>
-  </tr>
-  <tr>
-    <th>GT</th>
-    <th><u><a href="https://ericguo5513.github.io/text-to-motion/"><nobr>T2M</nobr> </a></u></th>
-    <th><u><a href="https://guytevet.github.io/mdm-page/"><nobr>MDM</nobr> </a></u></th>
-    <th><u><a href="https://mingyuan-zhang.github.io/projects/MotionDiffuse.html"><nobr>MotionDiffuse</nobr> </a></u></th>
-    <th>Ours</th>
-  </tr>
-  
-  <tr>
-    <td><img src="img/000066_gt_16.gif" width="140px" alt="gif"></td>
-    <td><img src="img/000066_pred_t2m_16.gif" width="140px" alt="gif"></td>
-    <td><img src="img/000066_pred_mdm_16.gif" width="140px" alt="gif"></td>
-    <td><img src="img/000066_pred_MotionDiffuse_16.gif" width="140px" alt="gif"></td>
-    <td><img src="img/000066_pred_16.gif" width="140px" alt="gif"></td>
-  </tr>
-</table>
-</p>
- 
-## 2. Installation
+![Chinese Delta by Regime](img/bilingual_zh_delta_by_regime.png)
 
-### 2.1. Environment
+### Data Sources
 
+- Per-run detail: `img/bilingual_eval_run_detail.csv`
+- Regime summary: `img/bilingual_eval_regime_summary.csv`
+- Report text: `img/bilingual_eval_report.txt`
 
-Our model can be learnt in a **single GPU V100-32G**
+### Table A: Overall mBERT vs CLIP Delta by Run
 
-```bash
-conda env create -f environment.yml
-conda activate T2M-GPT
-```
+Positive `delta_motion_mse_improve` and `delta_frame_gap_improve` means mBERT is better.
 
-The code was tested on Python 3.8 and PyTorch 1.8.1.
+| Run | Regime | Pairs Success | delta_text_cos | delta_motion_cos | delta_motion_mse_improve | delta_frame_gap_improve |
+|---|---|---:|---:|---:|---:|---:|
+| HML3D_TEST100_EN_ZH_20260419_124233 | projection-only | 54 | 0.1792 | 0.2956 | 0.0152 | 27.6296 |
+| HML3D_TEST100_EN_ZH_LAST2_20260419_144426 | mBERT+projection | 54 | 0.1774 | 0.2235 | -0.0167 | -3.0370 |
 
+### Table B: EN/ZH GT Metric Delta by Regime (mBERT - CLIP style)
 
-### 2.2. Dependencies
+For MSE/GAP columns below, positive value means mBERT improves because the table stores `CLIP - mBERT`.
 
-```bash
-bash dataset/prepare/download_glove.sh
-```
+| Regime | delta_en_cos | delta_en_mse_improve | delta_en_gap_improve | delta_zh_cos | delta_zh_mse_improve | delta_zh_gap_improve |
+|---|---:|---:|---:|---:|---:|---:|
+| projection-only | -0.0767 | -0.1169 | -32.0000 | 0.0418 | 0.0392 | -14.7407 |
+| mBERT+projection | -0.0285 | -0.0637 | -7.1481 | 0.0629 | 0.1108 | -5.8519 |
 
+### Short Interpretation
 
-### 2.3. Datasets
+1. Chinese quality (`delta_zh_cos`, `delta_zh_mse_improve`) is positive for both regimes, and `mBERT+projection` gives the strongest Chinese MSE gain.
+2. English metrics remain weaker than CLIP baseline in both regimes, but `mBERT+projection` is less negative than projection-only.
+3. Frame-gap alignment still lags CLIP in both EN and ZH for these runs.
+4. Only 54/100 sampled pairs had valid GT references, so the trend is informative but should be re-checked after GT coverage filtering.
 
+## 3. All GIF Demos from `demo_outputs`
 
-We are using two 3D human motion-language dataset: HumanML3D and KIT-ML. For both datasets, you could find the details as well as download link [[here]](https://github.com/EricGuo5513/HumanML3D).   
+Below are all GIF animations currently found under `demo_outputs/`.
 
-Take HumanML3D for an example, the file directory should look like this:  
-```
-./dataset/HumanML3D/
-├── new_joint_vecs/
-├── texts/
-├── Mean.npy # same as in [HumanML3D](https://github.com/EricGuo5513/HumanML3D) 
-├── Std.npy # same as in [HumanML3D](https://github.com/EricGuo5513/HumanML3D) 
-├── train.txt
-├── val.txt
-├── test.txt
-├── train_val.txt
-└── all.txt
-```
+| Demo A | Demo B |
+|---|---|
+| `projection-only-EN.gif`<br>![20260419_130019_proj_EN](demo_outputs/20260419_130019_proj_EN.gif) | `projection-only-CH.gif`<br>![20260419_131208_proj_CH](demo_outputs/20260419_131208_proj_CH.gif) |
+| `basic-CH.gif`<br>![20260419_131355_CLIP_CH](demo_outputs/20260419_131355_CLIP_CH.gif) | `basic-EN.gif`<br>![20260419_132140_CLIP_EN](demo_outputs/20260419_132140_CLIP_EN.gif) |
+| `mBERT-EN.gif`<br>![20260419_150209_mBERT](demo_outputs/20260419_150209_mBERT.gif) | `mBERT-CH.gif`<br>![20260419_150357](demo_outputs/20260419_150357.gif) |
 
+## 4. One-Sentence Role for Each Added Script in `scripts/`
 
-### 2.4. Motion & text feature extractors:
+| File | One-Sentence Purpose |
+|---|---|
+| `scripts/setup_gpu_env.sh` | Creates a GPU-ready environment and installs/downloads required dependencies and assets. |
+| `scripts/train_projection.py` | Trains only the mBERT-to-CLIP projection while freezing all mBERT parameters. |
+| `scripts/run_train_projection.sh` | Launches projection-only training on HumanML3D with default hyperparameters. |
+| `scripts/train_mbert_last2_projection.py` | Jointly trains mBERT encoder last two layers and the projection layer toward CLIP text features. |
+| `scripts/run_train_mbert_last2_projection.sh` | Runs last-two-layer joint training and optionally warm-starts from a projection-only checkpoint. |
+| `scripts/text2motion_prompt.py` | Generates motion from a single prompt using the CLIP baseline text-conditioning path. |
+| `scripts/text2motion_prompt_mbert.py` | Generates motion from a single prompt using mBERT and loads either projection-only or joint checkpoints. |
+| `scripts/run_text_prompt.sh` | Provides a simple launcher for single-prompt motion generation. |
+| `scripts/run_text_prompt_mbert.sh` | Runs mBERT single-prompt inference and auto-resolves the best available checkpoint. |
+| `scripts/sun_text_prompt.sh` | Acts as a compatibility wrapper that forwards commands to `run_text_prompt_mbert.sh`. |
+| `scripts/eval_bilingual.py` | Runs bilingual EN/ZH evaluation on HumanML3D and compares mBERT variants against CLIP and GT. |
+| `scripts/run_eval_bilingual.sh` | Provides one-command GPU execution for the bilingual evaluation workflow. |
+| `scripts/run_official_t2m_eval.sh` | Runs official T2M evaluation settings for baseline parity checks. |
 
-We use the same extractors provided by [t2m](https://github.com/EricGuo5513/text-to-motion) to evaluate our generated motions. Please download the extractors.
+## 5. Bash Commands You Can Copy
+
+### Run bilingual evaluation (`eval_bilingual`)
 
 ```bash
-bash dataset/prepare/download_extractor.sh
+cd /scratch/xy68/NLP/T2M-GPT && bash scripts/run_eval_bilingual.sh HML3D_TEST100_EN_ZH_LAST2_$(date +%Y%m%d_%H%M%S)
 ```
 
-### 2.5. Pre-trained models 
-
-The pretrained model files will be stored in the 'pretrained' folder:
-```bash
-bash dataset/prepare/download_model.sh
-```
-
-
-### 2.6. Render SMPL mesh (optional)
-
-If you want to render the generated motion, you need to install:
+### Run one sentence and get a generated GIF
 
 ```bash
-sudo sh dataset/prepare/download_smpl.sh
-conda install -c menpo osmesa
-conda install h5py
-conda install -c conda-forge shapely pyrender trimesh mapbox_earcut
+cd /scratch/xy68/NLP/T2M-GPT && bash scripts/run_text_prompt_mbert.sh "a person walks forward and waves"
 ```
 
-
-
-## 3. Quick Start
-
-A quick start guide of how to use our code is available in [demo.ipynb](https://colab.research.google.com/drive/1Vy69w2q2d-Hg19F-KibqG0FRdpSj3L4O?usp=sharing)
-
-<p align="center">
-<img src="img/demo.png" width="400px" alt="demo">
-</p>
-
-
-## 4. Train
-
-Note that, for kit dataset, just need to set '--dataname kit'.
-
-### 4.1. VQ-VAE 
-
-The results are saved in the folder output.
-
-<details>
-<summary>
-VQ training
-</summary>
-
-```bash
-python3 train_vq.py \
---batch-size 256 \
---lr 2e-4 \
---total-iter 300000 \
---lr-scheduler 200000 \
---nb-code 512 \
---down-t 2 \
---depth 3 \
---dilation-growth-rate 3 \
---out-dir output \
---dataname t2m \
---vq-act relu \
---quantizer ema_reset \
---loss-vel 0.5 \
---recons-loss l1_smooth \
---exp-name VQVAE
-```
-
-</details>
-
-### 4.2. GPT 
-
-The results are saved in the folder output.
-
-<details>
-<summary>
-GPT training
-</summary>
-
-```bash
-python3 train_t2m_trans.py  \
---exp-name GPT \
---batch-size 128 \
---num-layers 9 \
---embed-dim-gpt 1024 \
---nb-code 512 \
---n-head-gpt 16 \
---block-size 51 \
---ff-rate 4 \
---drop-out-rate 0.1 \
---resume-pth output/VQVAE/net_last.pth \
---vq-name VQVAE \
---out-dir output \
---total-iter 300000 \
---lr-scheduler 150000 \
---lr 0.0001 \
---dataname t2m \
---down-t 2 \
---depth 3 \
---quantizer ema_reset \
---eval-iter 10000 \
---pkeep 0.5 \
---dilation-growth-rate 3 \
---vq-act relu
-```
-
-</details>
-
-## 5. Evaluation 
-
-### 5.1. VQ-VAE 
-<details>
-<summary>
-VQ eval
-</summary>
-
-```bash
-python3 VQ_eval.py \
---batch-size 256 \
---lr 2e-4 \
---total-iter 300000 \
---lr-scheduler 200000 \
---nb-code 512 \
---down-t 2 \
---depth 3 \
---dilation-growth-rate 3 \
---out-dir output \
---dataname t2m \
---vq-act relu \
---quantizer ema_reset \
---loss-vel 0.5 \
---recons-loss l1_smooth \
---exp-name TEST_VQVAE \
---resume-pth output/VQVAE/net_last.pth
-```
-
-</details>
-
-### 5.2. GPT
-
-<details>
-<summary>
-GPT eval
-</summary>
-
-Follow the evaluation setting of [text-to-motion](https://github.com/EricGuo5513/text-to-motion), we evaluate our model 20 times and report the average result. Due to the multimodality part where we should generate 30 motions from the same text, the evaluation takes a long time.
-
-```bash
-python3 GPT_eval_multi.py  \
---exp-name TEST_GPT \
---batch-size 128 \
---num-layers 9 \
---embed-dim-gpt 1024 \
---nb-code 512 \
---n-head-gpt 16 \
---block-size 51 \
---ff-rate 4 \
---drop-out-rate 0.1 \
---resume-pth output/VQVAE/net_last.pth \
---vq-name VQVAE \
---out-dir output \
---total-iter 300000 \
---lr-scheduler 150000 \
---lr 0.0001 \
---dataname t2m \
---down-t 2 \
---depth 3 \
---quantizer ema_reset \
---eval-iter 10000 \
---pkeep 0.5 \
---dilation-growth-rate 3 \
---vq-act relu \
---resume-trans output/GPT/net_best_fid.pth
-```
-
-</details>
-
-
-## 6. SMPL Mesh Rendering 
-
-<details>
-<summary>
-SMPL Mesh Rendering 
-</summary>
-
-You should input the npy folder address and the motion names. Here is an example:
-
-```bash
-python3 render_final.py --filedir output/TEST_GPT/ --motion-list 000019 005485
-```
-
-</details>
-
-### 7. Acknowledgement
-
-We appreciate helps from :  
-
-* public code like [text-to-motion](https://github.com/EricGuo5513/text-to-motion), [TM2T](https://github.com/EricGuo5513/TM2T), [MDM](https://github.com/GuyTevet/motion-diffusion-model), [MotionDiffuse](https://github.com/mingyuan-zhang/MotionDiffuse) etc.
-* <a href='https://mathis.petrovich.fr/'>Mathis Petrovich</a>, <a href='https://dulucas.github.io/'>Yuming Du</a>, <a href='https://github.com/yingyichen-cyy'>Yingyi Chen</a>, <a href='https://dexiong.me/'>Dexiong Chen</a> and <a href='https://xuelin-chen.github.io/'>Xuelin Chen</a> for inspiring discussions and valuable feedback.
-* <a href='https://github.com/vumichien'>Minh Chien Vu</a> for the hugging face space demo.
-
-### 8. ChangLog
-
-* 2023/02/19 add the hugging face space demo for both skelton and SMPL mesh visualization.
+The generated motion GIF and arrays are saved under `demo_outputs/`.

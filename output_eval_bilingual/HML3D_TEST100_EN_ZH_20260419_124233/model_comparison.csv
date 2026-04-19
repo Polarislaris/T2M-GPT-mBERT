@@ -1,0 +1,2 @@
+standard_method,compare_method,delta_text_pair_cos_mean,delta_motion_pair_cos_mean,delta_motion_pair_mse_mean,delta_frame_gap_mean,delta_motion_embedding_diversity_l2
+clip,mbert,0.17915674823301808,0.2956371232867241,-0.0151692514816575,-27.629629629629626,-4.451883316040039

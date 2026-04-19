@@ -154,3 +154,10 @@ Visualize_temp.py
 new.sh
 T2M_render
 render_final_t2m.py
+
+# Local upload exclusions
+dataset/
+.tools/
+.venv-gpu/
+slrum/
+slurm/
